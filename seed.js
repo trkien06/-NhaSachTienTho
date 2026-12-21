@@ -530,7 +530,14 @@ function seedData() {
     const data = JSON.parse(JSON.stringify(RAW));
     data.users = data.users.map(u => {
         const salt = crypto.randomBytes(16).toString("hex");
-        const { pass, ...rest } = u;
+        let { pass, ...rest } = u;
+        if (u.role === "admin") {
+            pass = process.env.ADMIN_PASSWORD;
+            if (!pass) {
+                pass = crypto.randomBytes(9).toString("base64url");
+                console.log("Mat khau admin (" + u.email + "): " + pass);
+            }
+        }
         return { ...rest, salt: salt, passHash: hashPass(pass, salt) };
     });
     return data;

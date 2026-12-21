@@ -122,8 +122,11 @@ app.post("/api/books/:id/reviews", needAuth, (req, res) => {
     const rating = Number(req.body.rating);
     const text = String(req.body.text || "").trim();
     if (!(rating >= 1 && rating <= 5) || !text) return res.status(400).json({ error: "Đánh giá chưa hợp lệ." });
+    if (db.reviews.some(x => x.bookId === id && x.email === req.user.email)) return res.status(400).json({ error: "Bạn đã đánh giá cuốn sách này rồi." });
     const r = { id: db.nextReview++, bookId: id, email: req.user.email, name: req.user.name, rating, text, date: new Date().toLocaleDateString("vi-VN") };
     db.reviews.push(r);
+    const all = db.reviews.filter(x => x.bookId === id);
+    b.rating = Math.round(all.reduce((s, x) => s + x.rating, 0) / all.length * 10) / 10;
     save();
     res.status(201).json(r);
 });
@@ -184,7 +187,7 @@ app.post("/api/books", needAdmin, (req, res) => {
         author: String(d.author || "").trim(),
         cat: String(d.cat || ""),
         price: Number(d.price) || 0,
-        stock: Number(d.stock) || 0,
+        stock: Math.max(0, Math.floor(Number(d.stock) || 0)),
         sold: 0,
         isNew: !!d.isNew,
         pages: Number(d.pages) || 0,
@@ -207,6 +210,9 @@ app.put("/api/books/:id", needAdmin, (req, res) => {
     const b = db.books.find(x => x.id === Number(req.params.id));
     if (!b) return res.status(404).json({ error: "Không tìm thấy sách." });
     const d = req.body || {};
+    if (d.price !== undefined && !(Number(d.price) >= 1000)) return res.status(400).json({ error: "Giá bán không hợp lệ." });
+    if (d.stock !== undefined && !(Number.isInteger(Number(d.stock)) && Number(d.stock) >= 0)) return res.status(400).json({ error: "Tồn kho không hợp lệ." });
+    if (["title", "author", "cat"].some(k => d[k] !== undefined && !String(d[k]).trim())) return res.status(400).json({ error: "Thông tin sách chưa hợp lệ." });
     ["title", "author", "cat", "desc", "color"].forEach(k => { if (d[k] !== undefined) b[k] = String(d[k]); });
     ["price", "stock", "pages", "year"].forEach(k => { if (d[k] !== undefined) b[k] = Number(d[k]) || 0; });
     if (d.isNew !== undefined) b.isNew = !!d.isNew;
@@ -305,11 +311,18 @@ app.post("/api/orders", (req, res) => {
     if (!name || !phone || !addr) return res.status(400).json({ error: "Thiếu thông tin giao hàng." });
     let sub = 0;
     const lines = [];
+    const merged = new Map();
     for (const it of items) {
+        const q = Number(it && it.qty);
+        if (!Number.isInteger(q) || q < 1) return res.status(400).json({ error: "Số lượng sách không hợp lệ." });
+        const id = Number(it.bookId);
+        merged.set(id, (merged.get(id) || 0) + q);
+    }
+    for (const [bookId, qty] of merged) {
+        const it = { bookId, qty };
         const b = db.books.find(x => x.id === Number(it.bookId));
         if (!b || b.status === "pending") return res.status(400).json({ error: "Có sách không hợp lệ trong giỏ hàng." });
-        const qty = Number(it.qty) || 0;
-        if (qty < 1 || qty > b.stock) return res.status(400).json({ error: `Sách "${b.title}" chỉ còn ${b.stock} cuốn trong kho.` });
+        if (qty > b.stock) return res.status(400).json({ error: `Sách "${b.title}" chỉ còn ${b.stock} cuốn trong kho.` });
         sub += b.price * qty;
         lines.push({ bookId: b.id, title: b.title, price: b.price, qty });
     }
@@ -331,7 +344,8 @@ app.post("/api/orders", (req, res) => {
         items: lines,
         total: sub - discount + ship,
         pay,
-        status: pay === "COD" ? "Đang xử lý" : "Đã thanh toán (" + pay + ")",
+        status: pay === "COD" ? "Đang xử lý" : "Chờ xác nhận thanh toán (" + pay + ")",
+        key: crypto.randomBytes(16).toString("hex"),
         promo: promoCode,
         discount
     };
@@ -350,10 +364,11 @@ app.get("/api/orders/mine", needAuth, (req, res) => {
     res.json(db.orders.filter(o => o.email === req.user.email));
 });
 
+// Khách vãng lai chỉ xem được đơn khi có đúng mã đơn và khóa bí mật của đơn đó
 app.get("/api/orders/lookup", (req, res) => {
-    const phone = String(req.query.phone || "").trim();
-    if (!phone) return res.json([]);
-    res.json(db.orders.filter(o => o.phone === phone));
+    const id = String(req.query.id || "");
+    const key = String(req.query.key || "");
+    res.json(db.orders.filter(o => key && o.id === id && o.key === key));
 });
 
 app.get("/api/admin/orders", needAdmin, (req, res) => {
@@ -363,7 +378,21 @@ app.get("/api/admin/orders", needAdmin, (req, res) => {
 app.patch("/api/admin/orders/:id/status", needAdmin, (req, res) => {
     const o = db.orders.find(x => x.id === req.params.id);
     if (!o) return res.status(404).json({ error: "Không tìm thấy đơn hàng." });
-    o.status = String(req.body.status || o.status);
+    const status = String(req.body.status || o.status);
+    const valid = ["Đang xử lý", "Đang giao", "Hoàn thành", "Đã hủy", "Chờ xác nhận thanh toán (" + o.pay + ")", "Đã thanh toán (" + o.pay + ")"];
+    if (status !== o.status && !valid.includes(status)) return res.status(400).json({ error: "Trạng thái không hợp lệ." });
+    const wasCancelled = o.status === "Đã hủy";
+    const cancel = status === "Đã hủy";
+    if (wasCancelled !== cancel) {
+        const lines = o.items.map(i => ({ i, b: db.books.find(x => x.id === i.bookId) })).filter(l => l.b);
+        if (!cancel && lines.some(l => l.i.qty > l.b.stock)) return res.status(400).json({ error: "Không đủ tồn kho để khôi phục đơn." });
+        lines.forEach(({ i, b }) => {
+            const d = cancel ? i.qty : -i.qty;
+            b.stock += d;
+            b.sold -= d;
+        });
+    }
+    o.status = status;
     save();
     res.json(o);
 });
@@ -373,7 +402,7 @@ app.get("/api/admin/stats", needAdmin, (req, res) => {
         users: db.users.length,
         books: db.books.length,
         orders: db.orders.length,
-        revenue: db.orders.filter(o => o.status !== "Đã hủy").reduce((s, o) => s + o.total, 0)
+        revenue: db.orders.filter(o => o.status !== "Đã hủy" && !o.status.startsWith("Chờ xác nhận")).reduce((s, o) => s + o.total, 0)
     });
 });
 

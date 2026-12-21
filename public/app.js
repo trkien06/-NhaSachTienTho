@@ -71,8 +71,9 @@ async function loadMyOrders() {
     if (session) {
         myOrdersCache = await api("/orders/mine");
     } else {
-        const phone = sessionStorage.getItem("tientho_last_phone");
-        myOrdersCache = phone ? await api("/orders/lookup?phone=" + encodeURIComponent(phone)) : [];
+        const mine = JSON.parse(localStorage.getItem("tientho_guest_orders") || "[]");
+        const found = await Promise.all(mine.map(m => api("/orders/lookup?id=" + encodeURIComponent(m.id) + "&key=" + encodeURIComponent(m.key))));
+        myOrdersCache = found.flat();
     }
 }
 
@@ -110,8 +111,8 @@ function discPct(b) {
 }
 
 function coverTag(b) {
-    if (b.cover) return `<img class="cover-img" src="${b.cover}" alt="Bìa sách ${b.title}" loading="lazy">`;
-    return `<span class="mini-cover" style="background:${b.color}"><span class="mc-title">${b.title}</span><span class="mc-author">${b.author}</span></span>`;
+    if (b.cover) return `<img class="cover-img" src="${esc(b.cover)}" alt="Bìa sách ${esc(b.title)}" loading="lazy">`;
+    return `<span class="mini-cover" style="background:${esc(b.color)}"><span class="mc-title">${esc(b.title)}</span><span class="mc-author">${esc(b.author)}</span></span>`;
 }
 
 function show(view) {
@@ -133,7 +134,7 @@ function renderNavbar() {
         ${cartLink}
         <a class="nav-link" data-navlink="orders">${ICON_BOX} Đơn hàng</a>
         ${session.role === "admin" ? `<a class="nav-link" data-navlink="admin">${ICON_SLIDERS} Quản trị</a>` : ""}
-        <a class="nav-avatar" data-navlink="orders" title="${session.name}"><span class="avatar-circle">${session.name.charAt(0).toUpperCase()}</span></a>
+        <a class="nav-avatar" data-navlink="orders" title="${esc(session.name)}"><span class="avatar-circle">${esc(session.name.charAt(0).toUpperCase())}</span></a>
         <button class="btn btn-sm btn-outline-danger" data-navlink="logout">Đăng xuất</button>`;
     } else {
         right = `
@@ -160,9 +161,9 @@ function renderUser() {
 function renderCats() {
     const sel = $("#categoryFilter");
     const cur = sel.value;
-    sel.innerHTML = '<option value="">Tất cả danh mục</option>' + db.cats.map(c => `<option value="${c}">${c}</option>`).join("");
+    sel.innerHTML = '<option value="">Tất cả danh mục</option>' + db.cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
     if (db.cats.includes(cur)) sel.value = cur;
-    $("#bCat").innerHTML = db.cats.map(c => `<option value="${c}">${c}</option>`).join("");
+    $("#bCat").innerHTML = db.cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
 }
 
 function bookCard(b) {
@@ -177,9 +178,9 @@ function bookCard(b) {
         ${badge}
       </a>
       <div class="card-body">
-        <span class="card-cat">${b.cat}</span>
-        <h3 class="card-title"><a data-act="view" data-id="${b.id}">${b.title}</a></h3>
-        <p class="card-instructor">${b.author}</p>
+        <span class="card-cat">${esc(b.cat)}</span>
+        <h3 class="card-title"><a data-act="view" data-id="${b.id}">${esc(b.title)}</a></h3>
+        <p class="card-instructor">${esc(b.author)}</p>
         <div class="star-line">${stars(b.rating)} <span class="rating-num">${b.rating}</span> <span class="sold">(${b.sold} đã bán)</span></div>
         <div class="stock-line ${out ? "out" : ""}">${out ? "Hết hàng" : "Còn " + b.stock + " cuốn"}</div>
         <div class="card-footer">
@@ -271,9 +272,9 @@ function renderCart() {
             const b = bookById(id);
             if (!b) return "";
             return `<div class="cart-item">
-                <div class="thumb">${b.cover ? `<img src="${b.cover}" alt="">` : `<div class="thumb-fallback" style="background:${b.color}">${b.title}</div>`}</div>
+                <div class="thumb">${b.cover ? `<img src="${esc(b.cover)}" alt="">` : `<div class="thumb-fallback" style="background:${esc(b.color)}">${esc(b.title)}</div>`}</div>
                 <div class="info">
-                    <b>${b.title}</b><br>
+                    <b>${esc(b.title)}</b><br>
                     <span class="muted">${fmt(b.price)}</span>
                     <div class="qty">
                         <button data-cact="dec" data-id="${b.id}">−</button>
@@ -308,22 +309,22 @@ function openDetail(id) {
     if (!b) return;
     const pct = discPct(b);
     $("#bookDetail").innerHTML = `<div class="detail">
-        <div class="detail-cover">${b.cover ? `<img src="${b.cover}" alt="Bìa sách ${b.title}">` : `<div class="dc-fallback" style="background:${b.color}"><span class="dc-title">${b.title}</span><span class="dc-author">${b.author}</span></div>`}</div>
+        <div class="detail-cover">${b.cover ? `<img src="${esc(b.cover)}" alt="Bìa sách ${esc(b.title)}">` : `<div class="dc-fallback" style="background:${esc(b.color)}"><span class="dc-title">${esc(b.title)}</span><span class="dc-author">${esc(b.author)}</span></div>`}</div>
         <div>
-            <span class="card-cat">${b.cat}</span>
-            <h2>${b.title}</h2>
-            <p class="d-author">Tác giả: <b>${b.author}</b></p>
+            <span class="card-cat">${esc(b.cat)}</span>
+            <h2>${esc(b.title)}</h2>
+            <p class="d-author">Tác giả: <b>${esc(b.author)}</b></p>
             <div class="star-line">${stars(b.rating)} <span class="rating-num">${b.rating}</span> <span class="sold">(Đã bán ${b.sold} cuốn)</span></div>
             <div class="price-block">
                 <span class="price">${fmt(b.price)}</span>
                 ${pct ? `<span class="price-old">${fmt(b.list)}</span><span class="disc-chip">-${pct}%</span>` : ""}
             </div>
             <div class="meta">
-                Danh mục: ${b.cat}<br>
+                Danh mục: ${esc(b.cat)}<br>
                 Số trang: ${b.pages} · Năm xuất bản: ${b.year}<br>
                 Tình trạng: ${b.stock > 0 ? "Còn " + b.stock + " cuốn" : "Hết hàng"}
             </div>
-            <p class="desc">${b.desc}</p>
+            <p class="desc">${esc(b.desc)}</p>
             <div class="qty-row">
                 Số lượng:
                 <button class="qty-btn" id="dMinus">−</button>
@@ -407,7 +408,7 @@ function renderCheckout() {
     const ids = Object.keys(cart);
     $("#coItems").innerHTML = ids.length ? ids.map(id => {
         const b = bookById(id);
-        return b ? `<div class="co-item"><span>${b.title} × ${cart[id]}</span><b>${fmt(b.price * cart[id])}</b></div>` : "";
+        return b ? `<div class="co-item"><span>${esc(b.title)} × ${cart[id]}</span><b>${fmt(b.price * cart[id])}</b></div>` : "";
     }).join("") : '<p class="muted">Giỏ hàng trống.</p>';
     const t = checkoutTotals();
     $("#coSub").textContent = fmt(t.sub);
@@ -470,7 +471,11 @@ async function placeOrder(e) {
         appliedPromo = null;
         $("#promoCode").value = "";
         $("#promoMsg").textContent = "";
-        sessionStorage.setItem("tientho_last_phone", order.phone);
+        if (!session) {
+            const mine = JSON.parse(localStorage.getItem("tientho_guest_orders") || "[]");
+            mine.push({ id: order.id, key: order.key });
+            localStorage.setItem("tientho_guest_orders", JSON.stringify(mine));
+        }
         await loadCatalog();
         await loadMyOrders();
         renderCart();
@@ -490,11 +495,11 @@ function myOrdersList() {
 
 function orderHTML(o) {
     return `<div class="order-card">
-        <b>${o.id}</b> · ${o.date} · <span class="status">${o.status}</span><br>
-        Người nhận: ${o.name} — ${o.phone} — ${o.addr}<br>
-        ${o.items.map(i => `${i.title} × ${i.qty} (${fmt(i.price * i.qty)})`).join("<br>")}
+        <b>${o.id}</b> · ${esc(o.date)} · <span class="status">${esc(o.status)}</span><br>
+        Người nhận: ${esc(o.name)} — ${esc(o.phone)} — ${esc(o.addr)}<br>
+        ${o.items.map(i => `${esc(i.title)} × ${i.qty} (${fmt(i.price * i.qty)})`).join("<br>")}
         ${o.discount ? `<br>Giảm giá (${esc(o.promo)}): -${fmt(o.discount)}` : ""}
-        <br>Thanh toán: ${o.pay} · <b>Tổng: ${fmt(o.total)}</b>
+        <br>Thanh toán: ${esc(o.pay)} · <b>Tổng: ${fmt(o.total)}</b>
     </div>`;
 }
 
@@ -554,8 +559,7 @@ function renderAdmin() {
         <td class="num">${fmt(o.total)}</td>
         <td>${esc(o.pay)}</td>
         <td><select class="form-control admin-status" data-ostatus="${o.id}">
-            ${["Đang xử lý", "Đang giao", "Hoàn thành", "Đã hủy"].map(s => `<option value="${s}" ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}
-            ${o.status.startsWith("Đã thanh toán") ? `<option value="${o.status}" selected>${o.status}</option>` : ""}
+            ${["Đang xử lý", "Đang giao", "Hoàn thành", "Đã hủy", ...(o.pay === "COD" ? [] : [`Chờ xác nhận thanh toán (${o.pay})`, `Đã thanh toán (${o.pay})`])].map(s => `<option value="${s}" ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}
         </select></td></tr>`).join("");
 }
 
@@ -822,8 +826,10 @@ document.addEventListener("change", async e => {
             await loadAdminData();
             renderAdmin();
             await loadMyOrders();
+            await loadCatalog();
+            renderAll();
             toast(`Đã cập nhật trạng thái đơn ${o.id}: ${o.status}.`);
-        } catch (err) { toast(err.message); }
+        } catch (err) { toast(err.message); renderAdmin(); }
     }
 });
 

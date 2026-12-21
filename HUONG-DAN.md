@@ -20,7 +20,7 @@ Lỗi thường gặp:
 
 ## 2. Tài khoản demo
 
-- Admin: admin@tientho.vn / admin123
+- Admin: admin@tientho.vn / mật khẩu đặt qua biến ADMIN_PASSWORD (hoặc xem terminal khi server tạo dữ liệu lần đầu)
 - Khách: an@gmail.com / 123456 (đã mua Mắt Biếc), binh@gmail.com / 123456 (đã mua Đắc Nhân Tâm)
 - Mã giảm giá: GIAM10 (10%), SACHMOI20 (20%)
 

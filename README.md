@@ -24,7 +24,7 @@ Mở trình duyệt: http://localhost:3000
 
 | Vai trò | Email | Mật khẩu | Ghi chú |
 |---|---|---|---|
-| Quản trị viên | admin@tientho.vn | admin123 | Toàn quyền quản trị |
+| Quản trị viên | admin@tientho.vn | (xem ghi chú) | Mật khẩu lấy từ biến môi trường `ADMIN_PASSWORD`; nếu không đặt, server in mật khẩu ngẫu nhiên ra terminal khi tạo dữ liệu |
 | Khách hàng | an@gmail.com | 123456 | Đã có đơn DH0001 (Mắt Biếc) nên đánh giá được Mắt Biếc |
 | Khách hàng | binh@gmail.com | 123456 | Đã có đơn DH0002 (Đắc Nhân Tâm, MoMo, đã áp mã GIAM10) |
 
